@@ -658,6 +658,50 @@ describe('ClonerService', () => {
       expect(clonedArr[0].format()).toEqual('2020-01-01');
     });
 
+    it('should preserve constructor arguments and methods on repeated clones', () => {
+      class Person {
+        constructor(public name: string, public age: number) {}
+        greet() { return 'hi ' + this.name; }
+      }
+
+      const service = new ClonerService();
+      const original = { person: new Person('Ann', 30) };
+      const copy = service.deepClone(service.deepClone(original));
+      expect(copy.person).not.toBe(original.person);
+      expect(copy.person).toBeInstanceOf(Person);
+      expect(copy.person.greet()).toBe('hi Ann');
+      expect(copy.person.age).toBe(30);
+    });
+
+    it('should copy mutable fields without resetting them in the constructor', () => {
+      class Counter {
+        state = { count: 0 };
+        inc() { this.state.count++; }
+      }
+
+      const original = new Counter();
+      original.inc();
+      const copy = new ClonerService().deepClone(original);
+      copy.inc();
+      expect(copy.state.count).toBe(2);
+      expect(original.state.count).toBe(1);
+    });
+
+    it('should preserve an error message without adding the error name', () => {
+      const original = new Error('boom');
+      const copy = new ClonerService().deepClone(original);
+      expect(copy).not.toBe(original);
+      expect(copy).toBeInstanceOf(Error);
+      expect(copy.message).toBe('boom');
+    });
+
+    it('should keep built-in URL instances usable', () => {
+      const original = new URL('https://example.com/items');
+      const copy = new ClonerService().deepClone(original);
+      expect(copy).not.toBe(original);
+      expect(copy.pathname).toBe('/items');
+    });
+
     it('should handle a complex object without clone() method', () => {
       const config = new MutableConfig({ theme: 'dark' });
 

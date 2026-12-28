@@ -159,7 +159,7 @@ export class ClonerService {
     /**
      * Clones a complex object safely. Strategy (in order):
      * 1. If it has a clone() method (Dayjs, Moment, Luxon all do), use it
-     * 2. If the constructor accepts the object, try that
+     * 2. Preserve built-in types that need internal slots (such as URL)
      * 3. Create object with same prototype + copy own properties
      * 4. Fall back to returning the reference (better than crashing)
      */
@@ -175,8 +175,11 @@ export class ClonerService {
             }
         }
 
-        // Strategy 2: Try constructor with the original value
-        if (valueWithClone.constructor && valueWithClone.constructor !== Object) {
+        // Ordinary constructors may silently accept an instance as their first
+        // argument. Keep the constructor path for tagged values such as URL.
+        const tag = Object.prototype.toString.call(value);
+        if (tag !== '[object Object]' && tag !== '[object Error]' &&
+            valueWithClone.constructor && valueWithClone.constructor !== Object) {
             try {
                 const cloned = new (valueWithClone.constructor as new (v: unknown) => unknown)(value);
                 if (cloned != null && typeof cloned === 'object') {
@@ -190,7 +193,9 @@ export class ClonerService {
         // Strategy 3: Object.create with same prototype + copy own properties
         try {
             const proto = Object.getPrototypeOf(value);
-            const cloned = Object.create(proto);
+            const cloned = value instanceof Error
+                ? Object.setPrototypeOf(new Error(), proto)
+                : Object.create(proto);
             for (const key of Object.getOwnPropertyNames(value)) {
                 const descriptor = Object.getOwnPropertyDescriptor(value, key);
                 if (descriptor) {
